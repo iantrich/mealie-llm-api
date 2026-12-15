@@ -1,8 +1,8 @@
 # Mealie LLM API — Home Assistant
 
 A Home Assistant custom integration that gives LLM clients, such as Claude,
-tools for your [Mealie](https://mealie.io/) server: recipes, meal plan and
-shopping lists.
+tools for your [Mealie](https://mealie.io/) server: recipes, meal plan,
+shopping lists and the on-hand pantry.
 
 It registers a Home Assistant **LLM API**. Home Assistant's
 [Model Context Protocol Server](https://www.home-assistant.io/integrations/mcp_server/)
@@ -35,7 +35,7 @@ Requires Mealie 3.x and Home Assistant 2026.10 or newer.
 - **Manage recipes:** read, create and edit recipes, or import one from a web
   page with Mealie's own scraper.
 - **Remember what you cooked:** record the last-made date.
-- **See the pantry:** foods you have marked as on hand.
+- **Keep the pantry:** see and change which foods are on hand.
 
 ## Tools
 
@@ -44,13 +44,13 @@ All names are prefixed `mealie_llm__`.
 | Area | Tools |
 |---|---|
 | Recipes | `search_recipes`, `get_recipe`, `create_recipe`, `update_recipe` (**destructive**), `import_recipe_from_url`, `mark_recipe_made`, `list_tags`, `list_categories` |
-| Foods and units | `list_foods`, `list_units`, `list_labels`, `parse_ingredient`, `list_pantry` |
+| Foods and units | `list_foods`, `list_units`, `list_labels`, `parse_ingredient`, `list_pantry`, `set_pantry` |
 | Meal plan | `get_mealplans`, `get_todays_mealplan`, `create_mealplan`, `bulk_create_mealplans`, `update_mealplan`, `delete_mealplan` (**destructive**) |
 | Shopping | `list_shopping_lists`, `create_shopping_list`, `get_shopping_list`, `add_shopping_items`, `update_shopping_item`, `check_shopping_items`, `delete_shopping_items` (**destructive**), `add_recipe_to_shopping_list`, `remove_recipe_from_shopping_list` (**destructive**) |
 
 Recipes cannot be deleted through these tools.
 
-`add_shopping_items`, `list_pantry`, `mark_recipe_made` and the name-based
+`add_shopping_items`, `set_pantry`, `mark_recipe_made` and the name-based
 `search_recipes` are conveniences over the reference server: they take names and
 slugs, so a model does not need to look up ids first.
 
@@ -64,9 +64,9 @@ They are out of scope for cooking, and every tool costs the model context.
 
 ## Known limits
 
-- **The pantry is read-only.** Mealie 3.33 returns a food's on-hand households
-  but ignores writes to them through the API, so mark foods on hand in the
-  Mealie app; `list_pantry` then reads them.
+- **The pantry is Mealie's "on hand" flag**: a food is on hand or not, with no
+  quantities, locations or expiry dates. It also drives which ingredients Mealie
+  unticks when you add a recipe to a shopping list.
 - **Ratings are not exposed.** Mealie keeps ratings per user, outside the recipe.
 - `update_recipe` replaces whole lists (ingredients, instructions, tags,
   categories) rather than editing one entry; the model is told to read the

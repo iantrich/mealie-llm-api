@@ -1,7 +1,7 @@
 """Async client for the Mealie 3.x API.
 
 Ported from rldiao/mealie-mcp-server, limited to recipes, meal plan, shopping
-lists and the pantry ("on hand" foods, read-only). Methods return small JSON-ready dicts
+lists and the pantry ("on hand" foods). Methods return small JSON-ready dicts
 so the LLM tools can hand them straight to the model.
 
 Mealie quirks handled here:
@@ -10,8 +10,8 @@ Mealie quirks handled here:
 - Meal plan PUT needs the entry's id, groupId and userId, so it is read first.
 - Shopping item PUT/DELETE are bulk endpoints; single edits go through them.
 - Foods, units, tags and categories are matched by name or created on demand.
-- The pantry is a food's `householdsWithIngredientFood` list. Mealie 3.33 returns
-  it but ignores writes to it, so the pantry can be read here and not changed.
+- The pantry is a food's `householdsWithIngredientFood` list, of household
+  *slugs* (not ids: ids are silently ignored).
 """
 
 from __future__ import annotations
@@ -165,8 +165,8 @@ def slim_meal(m: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def slim_food(f: dict[str, Any], household_id: str | None = None) -> dict[str, Any]:
-    """A food; on_hand is only known when the household id is."""
+def slim_food(f: dict[str, Any], household_slug: str | None = None) -> dict[str, Any]:
+    """A food; on_hand is only known when the household slug is."""
     out = {
         "id": f.get("id"),
         "name": f.get("name"),
@@ -174,8 +174,8 @@ def slim_food(f: dict[str, Any], household_id: str | None = None) -> dict[str, A
         "aisle": _name(f.get("label")),
         "aisle_id": f.get("labelId"),
     }
-    if household_id:
-        out["on_hand"] = household_id in (f.get("householdsWithIngredientFood") or [])
+    if household_slug:
+        out["on_hand"] = household_slug in (f.get("householdsWithIngredientFood") or [])
     return out
 
 
@@ -327,8 +327,8 @@ class MealieClient:
                 missing.append(name)
         return ids, missing
 
-    async def _household_id(self) -> str:
-        return (await self.request("GET", "/api/households/self"))["id"]
+    async def _household_slug(self) -> str:
+        return (await self.request("GET", "/api/households/self"))["slug"]
 
     async def _recipe_id(self, slug: str) -> str:
         return (await self.request("GET", f"/api/recipes/{slug}"))["id"]
@@ -486,11 +486,11 @@ class MealieClient:
         self, query: str | None = None, page: int | None = None, per_page: int | None = None
     ) -> dict[str, Any]:
         """Foods, with whether each is on hand."""
-        hid = await self._household_id()
+        hslug = await self._household_slug()
         data = await self.request(
             "GET", "/api/foods", params=_q(search=query, page=page, perPage=per_page or 25)
         )
-        return _page(data, lambda f: slim_food(f, hid))
+        return _page(data, lambda f: slim_food(f, hslug))
 
     async def list_units(
         self, query: str | None = None, page: int | None = None, per_page: int | None = None
@@ -524,18 +524,38 @@ class MealieClient:
     async def list_pantry(self) -> dict[str, Any]:
         """Foods marked as on hand for the household."""
         # Mealie cannot filter foods by household, so read them all and filter here.
-        hid = await self._household_id()
+        hslug = await self._household_slug()
         found: list[dict[str, Any]] = []
         for page in range(1, 51):
             data = await self.request(
                 "GET", "/api/foods", params=_q(page=page, perPage=200, orderBy="name")
             )
             found += [
-                f for f in _items(data) if hid in (f.get("householdsWithIngredientFood") or [])
+                f for f in _items(data) if hslug in (f.get("householdsWithIngredientFood") or [])
             ]
             if not data.get("next"):
                 break
-        return {"count": len(found), "results": [slim_food(f, hid) for f in found]}
+        return {"count": len(found), "results": [slim_food(f, hslug) for f in found]}
+
+    async def set_pantry(self, foods: list[str], on_hand: bool = True) -> dict[str, Any]:
+        """Mark foods (by name, created if missing) as on hand or not."""
+        hslug = await self._household_slug()
+        cache: dict = {}
+        out = []
+        for name in foods:
+            food = await self._find_or_create("/api/foods", name, cache)
+            households = [h for h in food.get("householdsWithIngredientFood") or [] if h != hslug]
+            if on_hand:
+                households.append(hslug)
+            body = {
+                k: food[k]
+                for k in ("id", "name", "pluralName", "description", "labelId")
+                if food.get(k) is not None
+            }
+            body["householdsWithIngredientFood"] = households
+            saved = await self.request("PUT", f"/api/foods/{food['id']}", body=body)
+            out.append(slim_food(saved, hslug))
+        return {"foods": out}
 
     # --------------------------------------------------------------- meal plan
 

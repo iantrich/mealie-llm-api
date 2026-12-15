@@ -44,8 +44,9 @@ API_PROMPT = (
     "add_shopping_items adds loose items by name. Before adding a recipe's "
     "ingredients, check list_pantry and tell the user what is already on hand. "
     "Mark things bought with check_shopping_items rather than deleting them.\n"
-    "Pantry: foods marked on hand in Mealie are the pantry; list_pantry reads "
-    "them. It cannot be changed from here.\n"
+    "Pantry: foods marked on hand are the pantry. list_pantry reads them, "
+    "set_pantry adds or removes foods by name. Mealie only tracks on hand or "
+    "not, with no quantities.\n"
     "To save a recipe from a link, call import_recipe_from_url. To change a "
     "recipe, read it with get_recipe first and confirm the change with the "
     "user; sending ingredients or instructions to update_recipe replaces all "
@@ -301,6 +302,17 @@ TOOLS: list[type[MealieTool]] = [
         "List foods marked as on hand.",
         None,
         READ_ONLY,
+    ),
+    _tool(
+        "set_pantry",
+        "Update the pantry",
+        "Mark foods as on hand, or no longer on hand. Foods are matched by "
+        "name or created.",
+        {
+            R("foods", "Food names, e.g. ['flour', 'rice']."): [str],
+            O("on_hand", "True (default) adds them to the pantry, false removes."): bool,
+        },
+        WRITE_IDEMPOTENT,
     ),
     # meal plan
     _tool(

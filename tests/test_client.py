@@ -240,15 +240,35 @@ async def test_recipe_to_shopping_list_looks_up_the_id_and_scales(client):
 async def test_pantry_lists_only_foods_on_hand_for_this_household(client):
     async def api(method, path, **kw):
         if path == "/api/households/self":
-            return {"id": "H1"}
+            return {"slug": "fam"}
         return {"next": None, "items": [
-            {"id": "f1", "name": "Rice", "householdsWithIngredientFood": ["H2", "H1"]},
-            {"id": "f2", "name": "Salt", "householdsWithIngredientFood": ["H2"]},
+            {"id": "f1", "name": "Rice", "householdsWithIngredientFood": ["other", "fam"]},
+            {"id": "f2", "name": "Salt", "householdsWithIngredientFood": ["other"]},
         ]}
 
     client.request.side_effect = api
     out = await client.list_pantry()
     assert [f["name"] for f in out["results"]] == ["Rice"] and out["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_pantry_writes_the_household_slug_and_keeps_other_households(client):
+    puts = []
+
+    async def api(method, path, **kw):
+        if path == "/api/households/self":
+            return {"slug": "fam"}
+        if method == "GET":
+            return {"items": [{"id": "f1", "name": "Rice", "householdsWithIngredientFood": ["other"]}]}
+        puts.append(kw["body"])
+        return {**kw["body"], "label": None}
+
+    client.request.side_effect = api
+    out = await client.set_pantry(["rice"])
+    assert puts[0]["householdsWithIngredientFood"] == ["other", "fam"]
+    assert out["foods"][0]["on_hand"] is True
+    await client.set_pantry(["rice"], on_hand=False)
+    assert puts[1]["householdsWithIngredientFood"] == ["other"]
 
 
 @pytest.mark.asyncio
