@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Mealie server",
+        "description": "Enter your Mealie address and an API token (your profile > API Tokens). It is stored by Home Assistant and never written to disk by this integration.",
+        "data": {
+          "url": "Mealie URL",
+          "token": "API token"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "That does not look like a web address.",
+      "invalid_auth": "Mealie rejected that token.",
+      "cannot_connect": "Could not reach Mealie. Check the address and try again."
+    },
+    "abort": {
+      "already_configured": "That Mealie server is already set up."
+    }
+  }
+}

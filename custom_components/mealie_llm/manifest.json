@@ -1,0 +1,14 @@
+{
+  "domain": "mealie_llm",
+  "name": "Mealie LLM API",
+  "codeowners": [
+    "@iantrich"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/iantrich/mealie-llm-api",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/iantrich/mealie-llm-api/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
