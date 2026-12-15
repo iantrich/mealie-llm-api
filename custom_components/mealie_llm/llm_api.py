@@ -43,7 +43,9 @@ API_PROMPT = (
     "add_recipe_to_shopping_list puts a recipe's ingredients on the list; "
     "add_shopping_items adds loose items by name. Before adding a recipe's "
     "ingredients, check list_pantry and tell the user what is already on hand. "
-    "Mark things bought with check_shopping_items rather than deleting them.\n"
+    "Mark things bought with check_shopping_items rather than deleting them. "
+    "Items sort by aisle label: pass label (from list_labels) for items Mealie "
+    "does not know, or set_food_label to fix a food for good.\n"
     "Pantry: foods marked on hand are the pantry. list_pantry reads them, "
     "set_pantry adds or removes foods by name. Mealie only tracks on hand or "
     "not, with no quantities.\n"
@@ -288,6 +290,17 @@ TOOLS: list[type[MealieTool]] = [
         READ_ONLY,
     ),
     _tool(
+        "set_food_label",
+        "Put a food in an aisle",
+        "Give a food an aisle label, so its shopping items sort there from now "
+        "on. The food and label must already exist (list_foods, list_labels).",
+        {
+            R("food", "Food name, e.g. 'milk'."): str,
+            R("label", "Aisle label name, from list_labels."): str,
+        },
+        WRITE_IDEMPOTENT,
+    ),
+    _tool(
         "parse_ingredient",
         "Parse an ingredient line",
         "Split a line like '2 cups flour' into quantity, unit and food. "
@@ -405,6 +418,7 @@ TOOLS: list[type[MealieTool]] = [
                     R("name", "Item, e.g. 'milk'."): str,
                     O("quantity", "Amount. Default 1."): NUM,
                     O("unit", "Unit name, e.g. 'bag'."): str,
+                    O("label", "Aisle label name, from list_labels. Overrides the food's label."): str,
                 }
             ],
         },
@@ -419,6 +433,7 @@ TOOLS: list[type[MealieTool]] = [
             O("note", "New item text."): str,
             O("quantity", "New quantity."): NUM,
             O("checked", "True when bought."): bool,
+            O("label", "Aisle label name, from list_labels."): str,
         },
         WRITE_IDEMPOTENT,
     ),

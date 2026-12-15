@@ -26,7 +26,7 @@ from custom_components.mealie_llm.mealie_client import (  # noqa: E402
 EXPECTED = {
     "search_recipes", "get_recipe", "create_recipe", "update_recipe",
     "import_recipe_from_url", "mark_recipe_made", "list_tags", "list_categories",
-    "list_foods", "list_units", "list_labels", "parse_ingredient", "list_pantry", "set_pantry",
+    "list_foods", "list_units", "list_labels", "set_food_label", "parse_ingredient", "list_pantry", "set_pantry",
     "get_mealplans", "get_todays_mealplan", "create_mealplan",
     "bulk_create_mealplans", "update_mealplan", "delete_mealplan",
     "list_shopping_lists", "create_shopping_list", "get_shopping_list",

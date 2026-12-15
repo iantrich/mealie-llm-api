@@ -330,6 +330,17 @@ class MealieClient:
     async def _household_slug(self) -> str:
         return (await self.request("GET", "/api/households/self"))["slug"]
 
+    async def _label_id(self, name: str, cache: dict) -> str:
+        """An existing aisle label by name; unknown names are refused, not created."""
+        if "labels" not in cache:
+            data = await self.request("GET", "/api/groups/labels", params=_q(perPage=200))
+            cache["labels"] = {r["name"]: r["id"] for r in _items(data)}
+        for known, label_id in cache["labels"].items():
+            if known.lower() == name.strip().lower():
+                return label_id
+        names = ", ".join(sorted(cache["labels"])) or "none"
+        raise ValidationError(f"No label named '{name}'. Known labels: {names}.")
+
     async def _recipe_id(self, slug: str) -> str:
         return (await self.request("GET", f"/api/recipes/{slug}"))["id"]
 
@@ -501,6 +512,19 @@ class MealieClient:
         )
         return _page(data, slim_unit)
 
+    async def set_food_label(self, food: str, label: str) -> dict[str, Any]:
+        """Put a known food in an aisle, so its shopping items sort there."""
+        found = await self._find("/api/foods", food)
+        if not found:
+            raise ValidationError(f"No food named '{food}'. Check list_foods.")
+        label_id = await self._label_id(label, {})
+        body = {
+            k: found[k] for k in ("id", "name", "pluralName", "description") if found.get(k) is not None
+        }
+        body["labelId"] = label_id
+        body["householdsWithIngredientFood"] = found.get("householdsWithIngredientFood") or []
+        return slim_food(await self.request("PUT", f"/api/foods/{found['id']}", body=body))
+
     async def list_labels(self) -> dict[str, Any]:
         """Aisle labels that foods and shopping items can carry."""
         data = await self.request("GET", "/api/groups/labels", params=_q(perPage=200))
@@ -660,6 +684,7 @@ class MealieClient:
     ) -> dict[str, Any]:
         """Add items by name; a name that matches a known food is linked to it."""
         body = []
+        cache: dict = {}
         for item in items:
             row: dict[str, Any] = {
                 "shoppingListId": list_id,
@@ -676,6 +701,8 @@ class MealieClient:
                 else:
                     row["note"] = f"{item['unit']} {item['name']}"
                     row.pop("foodId", None)
+            if item.get("label"):
+                row["labelId"] = await self._label_id(item["label"], cache)
             body.append(row)
         resp = await self.request("POST", "/api/households/shopping/items/create-bulk", body=body)
         return {"added": [slim_item(i) for i in resp.get("createdItems") or []]}
@@ -686,9 +713,12 @@ class MealieClient:
         note: str | None = None,
         quantity: float | None = None,
         checked: bool | None = None,
+        label: str | None = None,
     ) -> dict[str, Any]:
         """Edit one item, or tick it off."""
-        done = await self.check_shopping_items([id], checked=checked, note=note, quantity=quantity)
+        done = await self.check_shopping_items(
+            [id], checked=checked, note=note, quantity=quantity, label=label
+        )
         return done["updated"][0]
 
     async def check_shopping_items(
@@ -697,17 +727,20 @@ class MealieClient:
         checked: bool | None = True,
         note: str | None = None,
         quantity: float | None = None,
+        label: str | None = None,
     ) -> dict[str, Any]:
         """Tick off (or un-tick) several items at once."""
-        if checked is None and note is None and quantity is None:
+        if checked is None and note is None and quantity is None and label is None:
             raise ValidationError("Give at least one field to change.")
+        label_id = await self._label_id(label, {}) if label else None
         body = []
         for item_id in ids:
             cur = await self.request("GET", f"/api/households/shopping/items/{item_id}")
             keys = ("id", "shoppingListId", "quantity", "note", "checked", "foodId",
                     "unitId", "labelId")
             row = {k: cur[k] for k in keys if k in cur}
-            for key, value in (("checked", checked), ("note", note), ("quantity", quantity)):
+            for key, value in (("checked", checked), ("note", note), ("quantity", quantity),
+                               ("labelId", label_id)):
                 if value is not None:
                     row[key] = value
             body.append(row)

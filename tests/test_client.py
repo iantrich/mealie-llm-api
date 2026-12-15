@@ -271,6 +271,68 @@ async def test_pantry_writes_the_household_slug_and_keeps_other_households(clien
     assert puts[1]["householdsWithIngredientFood"] == ["other"]
 
 
+LABELS = {"items": [{"id": "L-dairy", "name": "Dairy"}, {"id": "L-other", "name": "Other"}]}
+
+
+@pytest.mark.asyncio
+async def test_shopping_item_label_is_resolved_by_name_and_unknown_is_refused(client):
+    async def api(method, path, **kw):
+        if path == "/api/groups/labels":
+            return LABELS
+        if path == "/api/households/shopping/items/create-bulk":
+            return {"createdItems": []}
+        return {"items": []}
+
+    client.request.side_effect = api
+    await client.add_shopping_items("L1", [{"name": "yogurt", "label": "dairy"}])
+    rows = body_of(client, "POST", "/api/households/shopping/items/create-bulk")
+    assert rows[0]["labelId"] == "L-dairy"
+    client.request.reset_mock()
+    with pytest.raises(ValidationError, match="Known labels: Dairy, Other"):
+        await client.add_shopping_items("L1", [{"name": "x", "label": "Frozen"}])
+    assert ("POST", "/api/households/shopping/items/create-bulk") not in calls(client)
+
+
+@pytest.mark.asyncio
+async def test_update_item_can_change_only_the_label(client):
+    async def api(method, path, **kw):
+        if path == "/api/groups/labels":
+            return LABELS
+        if method == "GET":
+            return {"id": "i1", "shoppingListId": "L1", "quantity": 1.0, "note": "n", "checked": False}
+        return {"updatedItems": [{"id": "i1", "label": {"name": "Dairy"}}]}
+
+    client.request.side_effect = api
+    out = await client.update_shopping_item("i1", label="Dairy")
+    assert body_of(client, "PUT", "/api/households/shopping/items")[0]["labelId"] == "L-dairy"
+    assert out["aisle"] == "Dairy"
+
+
+@pytest.mark.asyncio
+async def test_set_food_label_keeps_the_pantry_flag(client):
+    food = {"id": "f1", "name": "Milk", "householdsWithIngredientFood": ["fam"], "labelId": "L-other"}
+
+    async def api(method, path, **kw):
+        if path == "/api/groups/labels":
+            return LABELS
+        if method == "GET":
+            return {"items": [food]}
+        return {**kw["body"], "label": {"name": "Dairy"}}
+
+    client.request.side_effect = api
+    out = await client.set_food_label("milk", "Dairy")
+    body = body_of(client, "PUT", "/api/foods/f1")
+    assert body["labelId"] == "L-dairy" and body["householdsWithIngredientFood"] == ["fam"]
+    assert out["aisle"] == "Dairy"
+    client.request.side_effect = _empty
+    with pytest.raises(ValidationError, match="No food"):
+        await client.set_food_label("nothing", "Dairy")
+
+
+async def _empty(*args, **kwargs):
+    return {"items": []}
+
+
 @pytest.mark.asyncio
 async def test_import_refuses_a_non_slug_answer(client):
     client.request.return_value = None

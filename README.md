@@ -44,7 +44,7 @@ All names are prefixed `mealie_llm__`.
 | Area | Tools |
 |---|---|
 | Recipes | `search_recipes`, `get_recipe`, `create_recipe`, `update_recipe` (**destructive**), `import_recipe_from_url`, `mark_recipe_made`, `list_tags`, `list_categories` |
-| Foods and units | `list_foods`, `list_units`, `list_labels`, `parse_ingredient`, `list_pantry`, `set_pantry` |
+| Foods and units | `list_foods`, `list_units`, `list_labels`, `set_food_label`, `parse_ingredient`, `list_pantry`, `set_pantry` |
 | Meal plan | `get_mealplans`, `get_todays_mealplan`, `create_mealplan`, `bulk_create_mealplans`, `update_mealplan`, `delete_mealplan` (**destructive**) |
 | Shopping | `list_shopping_lists`, `create_shopping_list`, `get_shopping_list`, `add_shopping_items`, `update_shopping_item`, `check_shopping_items`, `delete_shopping_items` (**destructive**), `add_recipe_to_shopping_list`, `remove_recipe_from_shopping_list` (**destructive**) |
 
@@ -67,6 +67,9 @@ They are out of scope for cooking, and every tool costs the model context.
 - **The pantry is Mealie's "on hand" flag**: a food is on hand or not, with no
   quantities, locations or expiry dates. It also drives which ingredients Mealie
   unticks when you add a recipe to a shopping list.
+- **Labels** are matched by name against your existing aisle labels. An unknown
+  name is refused with the list of known ones; labels are never created or
+  edited here.
 - **Ratings are not exposed.** Mealie keeps ratings per user, outside the recipe.
 - `update_recipe` replaces whole lists (ingredients, instructions, tags,
   categories) rather than editing one entry; the model is told to read the
